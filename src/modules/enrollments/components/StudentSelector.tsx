@@ -5,7 +5,9 @@
 
 import React, { useState, useCallback } from 'react';
 import { studentIntegrationService, integrationUtils } from '../service/Integration.service';
+import { enrollmentService } from '../service/Enrollment.service';
 import type { StudentData } from '../models/integration.model';
+import type { Enrollment } from '../models/enrollments.model';
 
 interface StudentSelectorProps {
   onStudentSelected: (student: StudentData) => void;
@@ -19,10 +21,11 @@ export const StudentSelector: React.FC<StudentSelectorProps> = ({
   disabled = false
 }) => {
   const [searchValue, setSearchValue] = useState('');
-  const [searchType, setSearchType] = useState<'id' | 'cui'>('cui');
+  const [searchType, setSearchType] = useState<'dni' | 'cui'>('dni');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<StudentData | null>(null);
+  const [existingEnrollments, setExistingEnrollments] = useState<Enrollment[]>([]);
 
   const handleSearch = useCallback(async () => {
     if (!searchValue.trim()) {
@@ -33,13 +36,14 @@ export const StudentSelector: React.FC<StudentSelectorProps> = ({
     setIsLoading(true);
     setError(null);
     setSearchResults(null);
+    setExistingEnrollments([]);
 
     try {
       let response;
       if (searchType === 'cui') {
         response = await studentIntegrationService.getStudentByCui(searchValue.trim());
       } else {
-        response = await studentIntegrationService.getStudentById(searchValue.trim());
+        response = await studentIntegrationService.getStudentByDni(searchValue.trim());
       }
 
       if (response.success && response.data) {
@@ -55,11 +59,41 @@ export const StudentSelector: React.FC<StudentSelectorProps> = ({
         // Mostrar el estudiante encontrado independientemente del estado
         setSearchResults(response.data);
         
-        // Verificar que el estudiante esté activo y mostrar advertencia si no lo está
-        if (!integrationUtils.isStudentActive(response.data.status)) {
-          setError(`⚠️ Advertencia: El estudiante tiene estado "${response.data.status}" (${integrationUtils.getStatusText(response.data.status)}). Verifique si puede ser matriculado.`);
-        } else {
-          setError(null);
+        // Verificar si el estudiante ya tiene matrículas activas
+        try {
+          console.log('🔍 Verificando matrículas existentes para el estudiante:', response.data.studentId);
+          const enrollments = await enrollmentService.getEnrollmentsByStudent(response.data.studentId);
+          
+          // Filtrar solo matrículas activas o pendientes
+          const activeEnrollments = enrollments.filter(enrollment => 
+            enrollment.enrollmentStatus === 'ACTIVE' || enrollment.enrollmentStatus === 'PENDING'
+          );
+          
+          console.log('📋 Matrículas activas encontradas:', activeEnrollments.length);
+          setExistingEnrollments(activeEnrollments);
+          
+          if (activeEnrollments.length > 0) {
+            const enrollmentsList = activeEnrollments.map(e => 
+              `• ${e.enrollmentStatus === 'ACTIVE' ? 'Activa' : 'Pendiente'} - Año ${e.academicYear} (Código: ${e.enrollmentCode || e.id})`
+            ).join('\n');
+            
+            setError(`⚠️ ADVERTENCIA: Este estudiante ya tiene ${activeEnrollments.length} matrícula(s) activa(s):\n\n${enrollmentsList}\n\n⚠️ Verifique que no esté matriculado en otro colegio antes de continuar.`);
+          } else {
+            // Mostrar información del estado pero permitir selección
+            if (!integrationUtils.isStudentActive(response.data.status)) {
+              setError(`ℹ️ Información: El estudiante tiene estado "${response.data.status}" (${integrationUtils.getStatusText(response.data.status)}). Puede matricularlo de todas formas.`);
+            } else {
+              setError(null);
+            }
+          }
+        } catch (enrollmentError) {
+          console.warn('⚠️ No se pudo verificar matrículas existentes:', enrollmentError);
+          // Continuar sin bloquear si hay error al verificar matrículas
+          if (!integrationUtils.isStudentActive(response.data.status)) {
+            setError(`ℹ️ Información: El estudiante tiene estado "${response.data.status}" (${integrationUtils.getStatusText(response.data.status)}). Puede matricularlo de todas formas.`);
+          } else {
+            setError(null);
+          }
         }
       } else {
         setError(response.message || 'No se encontró el estudiante');
@@ -68,6 +102,7 @@ export const StudentSelector: React.FC<StudentSelectorProps> = ({
       const errorMessage = err instanceof Error ? err.message : 'Error al buscar estudiante';
       setError(errorMessage);
       setSearchResults(null);
+      setExistingEnrollments([]);
     } finally {
       setIsLoading(false);
     }
@@ -86,6 +121,7 @@ export const StudentSelector: React.FC<StudentSelectorProps> = ({
     setSearchResults(null);
     setSearchValue('');
     setError(null);
+    setExistingEnrollments([]);
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -108,22 +144,22 @@ export const StudentSelector: React.FC<StudentSelectorProps> = ({
               <label className="radio-option">
                 <input
                   type="radio"
+                  value="dni"
+                  checked={searchType === 'dni'}
+                  onChange={(e) => setSearchType(e.target.value as 'dni')}
+                  disabled={disabled}
+                />
+                <span>Buscar por DNI</span>
+              </label>
+              <label className="radio-option">
+                <input
+                  type="radio"
                   value="cui"
                   checked={searchType === 'cui'}
                   onChange={(e) => setSearchType(e.target.value as 'cui')}
                   disabled={disabled}
                 />
                 <span>Buscar por CUI</span>
-              </label>
-              <label className="radio-option">
-                <input
-                  type="radio"
-                  value="id"
-                  checked={searchType === 'id'}
-                  onChange={(e) => setSearchType(e.target.value as 'id')}
-                  disabled={disabled}
-                />
-                <span>Buscar por ID</span>
               </label>
             </div>
 
@@ -133,7 +169,7 @@ export const StudentSelector: React.FC<StudentSelectorProps> = ({
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
                 onKeyPress={handleKeyPress}
-                placeholder={searchType === 'cui' ? 'Ingrese el CUI del estudiante' : 'Ingrese el ID del estudiante'}
+                placeholder={searchType === 'dni' ? 'Ingrese el DNI del estudiante' : 'Ingrese el CUI del estudiante'}
                 className="search-input"
                 disabled={disabled || isLoading}
               />
@@ -222,20 +258,48 @@ export const StudentSelector: React.FC<StudentSelectorProps> = ({
                 </div>
               )}
 
+              {existingEnrollments.length > 0 && (
+                <div className="existing-enrollments-warning">
+                  <h5>
+                    <i className="fas fa-exclamation-triangle"></i>
+                    Matrículas Existentes ({existingEnrollments.length})
+                  </h5>
+                  <div className="enrollments-list">
+                    {existingEnrollments.map((enrollment, index) => (
+                      <div key={index} className="enrollment-item">
+                        <div className="enrollment-status">
+                          <span 
+                            className={`status-badge ${enrollment.enrollmentStatus === 'ACTIVE' ? 'active' : 'pending'}`}
+                          >
+                            {enrollment.enrollmentStatus === 'ACTIVE' ? 'ACTIVA' : 'PENDIENTE'}
+                          </span>
+                        </div>
+                        <div className="enrollment-details">
+                          <span><strong>Código:</strong> {enrollment.enrollmentCode || enrollment.id}</span>
+                          <span><strong>Año:</strong> {enrollment.academicYear}</span>
+                          <span><strong>Turno:</strong> {enrollment.shift}</span>
+                          <span><strong>Modalidad:</strong> {enrollment.modality}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="warning-message">
+                    <i className="fas fa-info-circle"></i>
+                    <span>Verifique que el estudiante no esté matriculado en otro colegio antes de continuar.</span>
+                  </div>
+                </div>
+              )}
+
               <div className="action-buttons">
                 <button
                   type="button"
                   onClick={handleSelectStudent}
-                  className={`select-button ${!integrationUtils.isStudentActive(searchResults.status) ? 'warning' : ''}`}
+                  className="select-button"
                   disabled={disabled}
-                  title={!integrationUtils.isStudentActive(searchResults.status) ? 
-                    `Estudiante con estado: ${integrationUtils.getStatusText(searchResults.status)}` : 
-                    'Seleccionar estudiante activo'}
+                  title="Seleccionar estudiante para matrícula"
                 >
-                  <i className={`fas ${integrationUtils.isStudentActive(searchResults.status) ? 'fa-check' : 'fa-exclamation-triangle'}`}></i>
-                  {integrationUtils.isStudentActive(searchResults.status) ? 
-                    'Seleccionar Estudiante' : 
-                    `Seleccionar (${integrationUtils.getStatusText(searchResults.status)})`}
+                  <i className="fas fa-check"></i>
+                  Seleccionar Estudiante
                 </button>
                 <button
                   type="button"
@@ -521,6 +585,91 @@ export const StudentSelector: React.FC<StudentSelectorProps> = ({
           align-items: center;
           gap: 0.25rem;
           color: #2196F3;
+        }
+
+        .existing-enrollments-warning {
+          margin-top: 1rem;
+          padding: 1rem;
+          background: #FFF3CD;
+          border: 2px solid #FFC107;
+          border-radius: 8px;
+        }
+
+        .existing-enrollments-warning h5 {
+          margin: 0 0 0.75rem 0;
+          color: #856404;
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+          font-size: 1rem;
+        }
+
+        .existing-enrollments-warning h5 i {
+          color: #FFC107;
+        }
+
+        .enrollments-list {
+          display: flex;
+          flex-direction: column;
+          gap: 0.5rem;
+          margin-bottom: 0.75rem;
+        }
+
+        .enrollment-item {
+          background: white;
+          padding: 0.75rem;
+          border-radius: 6px;
+          border: 1px solid #FFE082;
+        }
+
+        .enrollment-status {
+          margin-bottom: 0.5rem;
+        }
+
+        .enrollment-status .status-badge {
+          padding: 0.25rem 0.75rem;
+          border-radius: 12px;
+          font-size: 0.75rem;
+          font-weight: 600;
+        }
+
+        .enrollment-status .status-badge.active {
+          background: #4CAF50;
+          color: white;
+        }
+
+        .enrollment-status .status-badge.pending {
+          background: #FF9800;
+          color: white;
+        }
+
+        .enrollment-details {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 1rem;
+          font-size: 0.85rem;
+          color: #666;
+        }
+
+        .enrollment-details span {
+          display: flex;
+          align-items: center;
+        }
+
+        .warning-message {
+          display: flex;
+          align-items: flex-start;
+          gap: 0.5rem;
+          padding: 0.75rem;
+          background: #FFF8E1;
+          border-radius: 4px;
+          font-size: 0.9rem;
+          color: #856404;
+        }
+
+        .warning-message i {
+          color: #FFC107;
+          margin-top: 0.1rem;
         }
 
         .action-buttons {

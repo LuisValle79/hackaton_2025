@@ -6,11 +6,11 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { TeacherList } from "../../teacher/components/TeacherList";
-import type { Teacher } from "../../teacher/models/teacher.model";
+import type { TeacherAssignmentSummary } from "../../teacher/models/teacher.model";
 
 export function TeacherManagementPage() {
      const navigate = useNavigate();
-     const [items, setItems] = useState<Teacher[]>([]);
+     const [items, setItems] = useState<TeacherAssignmentSummary[]>([]);
      const [loading, setLoading] = useState(true);
 
      useEffect(() => {
@@ -20,19 +20,31 @@ export function TeacherManagementPage() {
                     setItems([
                          {
                               id: "1",
-                              name: "Prof. Roberto García",
-                              description: "Especialista en Matemáticas",
-                              status: "active",
-                              createdAt: new Date().toISOString(),
-                              updatedAt: new Date().toISOString(),
+                              teacherUserId: "1",
+                              teacherName: "Prof. Roberto García",
+                              institutionId: "1",
+                              institutionName: "Institución Ejemplo",
+                              assignmentType: "REGULAR",
+                              status: "ACTIVE",
+                              startDate: new Date().toISOString(),
+                              endDate: new Date().toISOString(),
+                              academicYear: "2024",
+                              totalClassrooms: 2,
+                              totalSchedules: 10,
                          },
                          {
                               id: "2",
-                              name: "Prof. Laura Martínez",
-                              description: "Especialista en Ciencias Naturales",
-                              status: "active",
-                              createdAt: new Date().toISOString(),
-                              updatedAt: new Date().toISOString(),
+                              teacherUserId: "2",
+                              teacherName: "Prof. Laura Martínez",
+                              institutionId: "1",
+                              institutionName: "Institución Ejemplo",
+                              assignmentType: "REGULAR",
+                              status: "ACTIVE",
+                              startDate: new Date().toISOString(),
+                              endDate: new Date().toISOString(),
+                              academicYear: "2024",
+                              totalClassrooms: 3,
+                              totalSchedules: 15,
                          },
                     ]);
                } catch (error) {

@@ -172,9 +172,9 @@ export function TeacherEditPage() {
                console.error("Error cargando aulas:", error);
                setClassroomOptions([]);
           }
+     };
 
-
-          const handleDateRangeChange = (startDate: string, endDate: string) => {
+     const handleDateRangeChange = (startDate: string, endDate: string) => {
                let newErrors = { ...dateErrors };
 
                // Validar fecha de inicio
@@ -195,8 +195,9 @@ export function TeacherEditPage() {
 
                setDateErrors(newErrors);
                setFormData(prev => ({ ...prev, startDate, endDate }));
-          };
-          const handleSubmit = async (e: React.FormEvent) => {
+     };
+
+     const handleSubmit = async (e: React.FormEvent) => {
                e.preventDefault();
 
                if (!id) return;
@@ -269,9 +270,9 @@ export function TeacherEditPage() {
                               : "No se pudo actualizar la asignación";
                     showErrorAlert("Error", message);
                }
-          };
+     };
 
-          const addClassroom = () => {
+     const addClassroom = () => {
                if (classrooms.length >= classroomOptions.length) {
                     showErrorAlert(
                          "Error",
@@ -932,4 +933,3 @@ export function TeacherEditPage() {
                </div>
           );
      }
-}

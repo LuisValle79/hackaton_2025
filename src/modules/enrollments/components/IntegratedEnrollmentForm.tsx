@@ -185,26 +185,9 @@ export const IntegratedEnrollmentForm: React.FC<IntegratedEnrollmentFormProps> =
     setSubmitError(null);
 
     try {
-      // Validación previa: verificar si ya existe una matrícula para este estudiante en el período académico
-      try {
-        const existingEnrollments = await enrollmentService.getEnrollmentsByStudent(formData.studentId!);
-        const duplicateEnrollment = existingEnrollments.find(enrollment => 
-          enrollment.academicPeriodId === formData.academicPeriodId && 
-          enrollment.academicYear === formData.academicYear &&
-          (enrollment.enrollmentStatus === 'ACTIVE' || enrollment.enrollmentStatus === 'PENDING')
-        );
-
-        if (duplicateEnrollment) {
-          throw new Error(`Ya existe una matrícula ${duplicateEnrollment.enrollmentStatus === 'ACTIVE' ? 'activa' : 'pendiente'} para este estudiante en el período académico seleccionado (Código: ${duplicateEnrollment.enrollmentCode || duplicateEnrollment.id}). Por favor, seleccione un período diferente o contacte al administrador.`);
-        }
-      } catch (validationError) {
-        // Si es un error de validación (matrícula duplicada), lanzarlo
-        if (validationError instanceof Error && validationError.message.includes('Ya existe una matrícula')) {
-          throw validationError;
-        }
-        // Si es un error de red al verificar, continuar con la creación (el backend manejará la validación)
-        console.warn('No se pudo verificar matrículas existentes, continuando con la creación:', validationError);
-      }
+      // NOTA: Se eliminó la validación previa de duplicados en el frontend.
+      // El backend es el responsable de validar duplicados reales según las reglas de negocio.
+      // Esto permite mayor flexibilidad para matricular estudiantes en diferentes escenarios.
       const enrollmentData: CreateEnrollmentDto = {
         studentId: formData.studentId!,
         institutionId: formData.institutionId!,
@@ -250,9 +233,10 @@ export const IntegratedEnrollmentForm: React.FC<IntegratedEnrollmentFormProps> =
       if (error instanceof Error) {
         // Manejar errores específicos de manera más amigable
         if (error.message.includes('Ya existe una matrícula para este estudiante')) {
-          errorMessage = `⚠️ ${error.message}\n\n💡 Sugerencias:\n• Verifique si ya existe una matrícula activa\n• Seleccione un período académico diferente\n• Contacte al administrador si necesita actualizar la matrícula existente`;
-        } else if (error.message.includes('duplicate key value violates unique constraint')) {
-          errorMessage = '⚠️ Ya existe un registro con estos datos. Por favor, verifique la información ingresada y asegúrese de que no haya duplicados.';
+          errorMessage = `⚠️ MATRÍCULA DUPLICADA\n\n${error.message}\n\n💡 Información:\n• Estudiante: ${selectedStudent?.personalInfo?.names || 'N/A'} ${selectedStudent?.personalInfo?.lastNames || 'N/A'}\n• Institución: ${selectedInstitution?.institutionInformation?.institutionName || 'N/A'}\n• Período: ${formData.academicYear}\n\n💡 Soluciones:\n• Verifique las matrículas existentes del estudiante\n• Seleccione un período académico diferente\n• Si necesita actualizar la matrícula existente, edítela en lugar de crear una nueva`;
+        } else if (error.message.includes('duplicate key value violates unique constraint') || 
+                   error.message.includes('Ya existe un registro con estos datos')) {
+          errorMessage = `⚠️ REGISTRO DUPLICADO\n\nEl backend detectó que ya existe una matrícula con estos datos.\n\n💡 Información:\n• Estudiante: ${selectedStudent?.personalInfo?.names || 'N/A'} ${selectedStudent?.personalInfo?.lastNames || 'N/A'}\n• Institución: ${selectedInstitution?.institutionInformation?.institutionName || 'N/A'}\n• Período: ${formData.academicYear}\n\n💡 Soluciones:\n• Verifique las matrículas existentes\n• Seleccione un período académico diferente\n• Contacte al administrador si cree que esto es un error`;
         } else if (error.message.includes('Validación fallida')) {
           errorMessage = `❌ ${error.message}\n\nPor favor, revise los campos marcados en rojo y complete la información requerida.`;
         } else if (error.message.includes('Network')) {

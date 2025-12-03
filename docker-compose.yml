@@ -1,0 +1,231 @@
+version: '3.8'
+
+# ============================================
+# SIGEI - Sistema de Gestión Educativa Integral
+# Docker Compose con Microservicios
+# ============================================
+
+services:
+  # ============================================
+  # FRONTEND - React + Vite + Nginx
+  # ============================================
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sigei-frontend
+    ports:
+      - "3000:80"
+    environment:
+      - NODE_ENV=production
+      - VITE_ENROLLMENT_API_URL=http://enrollments-service:9082/api/v1
+      - VITE_STUDENT_API_URL=http://students-service:9081
+      - VITE_INSTITUTION_API_URL=http://institutions-service:9080
+      - VITE_USERS_API_URL=http://users-service:9083
+      - VITE_NOTES_API_URL=http://notes-service:9086
+      - VITE_ACADEMIC_API_URL=http://academic-service:9084
+    networks:
+      - sigei-network
+    depends_on:
+      - enrollments-service
+      - students-service
+      - institutions-service
+      - users-service
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ============================================
+  # BACKEND - Enrollments Service (Matrículas)
+  # Puerto: 9082
+  # Base de Datos: PostgreSQL (Neon)
+  # ============================================
+  enrollments-service:
+    image: luisvalle1/sigei-enrollments-service:latest
+    container_name: sigei-enrollments-service
+    ports:
+      - "9082:9082"
+    environment:
+      - SERVER_PORT=9082
+      - SERVER_ADDRESS=0.0.0.0
+      - SPRING_APPLICATION_NAME=enrollments-service
+      
+      # PostgreSQL (Neon) Configuration
+      - DATABASE_URL=r2dbc:postgresql://ep-royal-glitter-ad4cqzc0-pooler.c-2.us-east-1.aws.neon.tech:5432/neondb?sslMode=require
+      - DATABASE_USERNAME=neondb_owner
+      - DATABASE_PASSWORD=npg_BdEqAejx5I4s
+      
+      # R2DBC Pool Configuration
+      - SPRING_R2DBC_POOL_ENABLED=true
+      - SPRING_R2DBC_POOL_INITIAL_SIZE=5
+      - SPRING_R2DBC_POOL_MAX_SIZE=20
+      - SPRING_R2DBC_POOL_MAX_IDLE_TIME=30m
+      
+      # JWT Configuration
+      - JWT_SECRET=mySecretKey
+      - JWT_EXPIRATION_MS=86400000
+      
+      # External Services URLs
+      - STUDENT_SERVICE_URL=http://students-service:9081
+      - INSTITUTION_SERVICE_URL=http://institutions-service:9080
+      
+      # WebClient Configuration
+      - WEBCLIENT_CONNECTION_TIMEOUT=5000
+      - WEBCLIENT_READ_TIMEOUT=10000
+      - WEBCLIENT_WRITE_TIMEOUT=10000
+      
+      # Logging
+      - LOGGING_LEVEL_PE_EDU_VALLEGRANDE_ENROLLMENTS=DEBUG
+      - LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_R2DBC=DEBUG
+      
+      # CORS Configuration
+      - SPRING_WEB_CORS_ALLOWED_ORIGINS=*
+      - SPRING_WEB_CORS_ALLOWED_METHODS=GET,POST,PUT,DELETE,OPTIONS
+      - SPRING_WEB_CORS_ALLOWED_HEADERS=*
+      - SPRING_WEB_CORS_ALLOW_CREDENTIALS=true
+    networks:
+      - sigei-network
+    depends_on:
+      - students-service
+      - institutions-service
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9082/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ============================================
+  # BACKEND - Students Service (Estudiantes)
+  # Puerto: 9081
+  # Base de Datos: MongoDB Atlas
+  # ============================================
+  students-service:
+    image: luisvalle1/sigei-students-service:latest
+    container_name: sigei-students-service
+    ports:
+      - "9081:9081"
+    environment:
+      - SERVER_PORT=9081
+      - SPRING_APPLICATION_NAME=vg-ms-students
+      
+      # MongoDB Atlas Configuration
+      - SPRING_DATA_MONGODB_URI=mongodb+srv://sistemaSigei:t2eK0JR0YSwoT02e@sigei.oub8atq.mongodb.net/?retryWrites=true&w=majority&appName=SIGEI
+      - SPRING_DATA_MONGODB_DATABASE=SIGEI
+      - SPRING_DATA_MONGODB_AUTO_INDEX_CREATION=false
+      
+      # External Microservices URLs
+      - INSTITUTION_SERVICE_URL=http://institutions-service:9080/api/v1/institutions
+      - CLASSROOM_SERVICE_URL=http://institutions-service:9080/api/v1/classrooms
+      - USER_SERVICE_URL=http://users-service:9083/api/v1/users
+      
+      # SpringDoc OpenAPI Configuration
+      - SPRINGDOC_API_DOCS_ENABLED=true
+      - SPRINGDOC_API_DOCS_PATH=/v3/api-docs
+      - SPRINGDOC_SWAGGER_UI_ENABLED=true
+      - SPRINGDOC_SWAGGER_UI_PATH=/swagger-ui/index.html
+    networks:
+      - sigei-network
+    depends_on:
+      - institutions-service
+      - users-service
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ============================================
+  # BACKEND - Institutions Service (Instituciones)
+  # Puerto: 9080
+  # Base de Datos: MongoDB Atlas
+  # ============================================
+  institutions-service:
+    image: luisvalle1/sigei-institutions-service:latest
+    container_name: sigei-institutions-service
+    ports:
+      - "9080:9080"
+    environment:
+      - SERVER_PORT=9080
+      - SPRING_APPLICATION_NAME=vg-ms-institution-management
+      
+      # MongoDB Atlas Configuration
+      - SPRING_DATA_MONGODB_URI=mongodb+srv://sistemaSigei:t2eK0JR0YSwoT02e@sigei.oub8atq.mongodb.net/?retryWrites=true&w=majority&appName=SIGEI
+      - SPRING_DATA_MONGODB_DATABASE=SIGEI
+      - SPRING_DATA_MONGODB_AUTO_INDEX_CREATION=false
+      
+      # External Microservices URLs
+      - USER_SERVICE_BASE_URL=http://users-service:9083/api/v1/users
+      
+      # SpringDoc OpenAPI Configuration
+      - SPRINGDOC_API_DOCS_ENABLED=true
+      - SPRINGDOC_API_DOCS_PATH=/v3/api-docs
+      - SPRINGDOC_SWAGGER_UI_ENABLED=true
+      - SPRINGDOC_SWAGGER_UI_PATH=/swagger-ui.html
+    networks:
+      - sigei-network
+    depends_on:
+      - users-service
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ============================================
+  # BACKEND - Users Service (Usuarios)
+  # Puerto: 9083
+  # Base de Datos: MongoDB Atlas
+  # ============================================
+  users-service:
+    image: luisvalle1/sigei-users-service:latest
+    container_name: sigei-users-service
+    ports:
+      - "9083:9083"
+    environment:
+      - SERVER_PORT=9083
+      - SPRING_APPLICATION_NAME=vg-ms-users-management
+      
+      # MongoDB Atlas Configuration
+      - SPRING_DATA_MONGODB_URI=mongodb+srv://sistemaSigei:t2eK0JR0YSwoT02e@sigei.oub8atq.mongodb.net/?retryWrites=true&w=majority&appName=SIGEI
+      - SPRING_DATA_MONGODB_DATABASE=SIGEI
+      - SPRING_DATA_MONGODB_AUTO_INDEX_CREATION=false
+      
+      # SpringDoc OpenAPI Configuration
+      - SPRINGDOC_API_DOCS_ENABLED=true
+      - SPRINGDOC_API_DOCS_PATH=/v3/api-docs
+      - SPRINGDOC_SWAGGER_UI_ENABLED=true
+      - SPRINGDOC_SWAGGER_UI_PATH=/swagger-ui/index.html
+    networks:
+      - sigei-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9083/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+# ============================================
+# NETWORKS
+# ============================================
+networks:
+  sigei-network:
+    driver: bridge
+    name: sigei-network
+
+# ============================================
+# VOLUMES (Opcional - para persistencia local)
+# ============================================
+volumes:
+  nginx-logs:
+    driver: local

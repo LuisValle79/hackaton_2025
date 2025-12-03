@@ -1,0 +1,53 @@
+# ============================================
+# Dockerfile para Institutions Service (Instituciones)
+# Spring Boot + MongoDB
+# ============================================
+
+FROM eclipse-temurin:17-jdk-alpine AS builder
+
+# Instalar Maven
+RUN apk add --no-cache maven
+
+# Establecer directorio de trabajo
+WORKDIR /app
+
+# Copiar archivos de configuración de Maven
+COPY pom.xml .
+COPY src ./src
+
+# Build del proyecto
+RUN mvn clean package -DskipTests
+
+# Etapa de producción
+FROM eclipse-temurin:17-jre-alpine
+
+# Instalar curl para healthcheck
+RUN apk add --no-cache curl
+
+# Crear usuario no-root
+RUN addgroup -S spring && adduser -S spring -G spring
+
+# Establecer directorio de trabajo
+WORKDIR /app
+
+# Copiar JAR desde la etapa de build
+COPY --from=builder /app/target/*.jar app.jar
+
+# Cambiar propietario
+RUN chown -R spring:spring /app
+
+# Cambiar a usuario no-root
+USER spring:spring
+
+# Exponer puerto
+EXPOSE 9080
+
+# Variables de entorno por defecto
+ENV JAVA_OPTS="-Xms256m -Xmx512m"
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=5 \
+  CMD curl -f http://localhost:9080/actuator/health || exit 1
+
+# Comando de inicio
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]

@@ -739,7 +739,7 @@ const EditIncidentModal: React.FC<EditIncidentModalProps> = ({
                     disabled={loading || isIncidentClosed}
                     placeholder="Seleccionar estudiante involucrado"
                     className={`flex-1 ${isIncidentClosed ? 'bg-gray-100 cursor-not-allowed' : ''}`}
-                    excludeStudentId={formData.studentId}
+                    excludeStudentIds={formData.studentId ? [formData.studentId] : []}
                   />
                   <button
                     type="button"

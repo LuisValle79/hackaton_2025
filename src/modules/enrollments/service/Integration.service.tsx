@@ -182,6 +182,41 @@ export const studentIntegrationService = {
   },
 
   /**
+   * Obtener estudiante por DNI (documentNumber)
+   * Endpoint: GET /api/v1/students/document/{documentNumber}
+   */
+  getStudentByDni: async (dni: string): Promise<StudentResponse> => {
+    if (!dni) {
+      throw new Error('DNI es requerido');
+    }
+
+    const url = `${INTEGRATION_CONFIG.STUDENT_SERVICE_URL}/api/v1/students/document/${dni}`;
+
+    try {
+      const response = await handleIntegrationRequest<StudentResponse>(
+        url,
+        { method: 'GET' },
+        undefined,
+        INTEGRATION_CONFIG.DEFAULT_TIMEOUT
+      );
+      
+      return response;
+    } catch (error) {
+      // Manejar errores específicos de DNI
+      if (error instanceof Error) {
+        if (error.message.includes('non unique result')) {
+          throw new Error(`Múltiples estudiantes encontrados con DNI ${dni}. Contacte al administrador para resolver la duplicación.`);
+        } else if (error.message.includes('404') || error.message.includes('not found')) {
+          throw new Error(`No se encontró ningún estudiante con DNI ${dni}.`);
+        }
+      }
+      
+      // Re-lanzar el error original si no es uno de los casos específicos
+      throw error;
+    }
+  },
+
+  /**
    * Buscar estudiantes por CUI (maneja múltiples resultados)
    * Alternativa cuando hay CUIs duplicados
    */
@@ -207,6 +242,9 @@ export const studentIntegrationService = {
   /**
    * Validar estudiante para institución
    * Endpoint: Validación local basada en datos obtenidos
+   * NOTA: Solo valida que el estudiante exista en la base de datos.
+   * No valida estado ni matrículas previas, ya que los estudiantes pueden
+   * ser matriculados independientemente de su historial.
    */
   validateStudentForInstitution: async (studentId: string, institutionId: string): Promise<boolean> => {
     if (!studentId || !institutionId) {
@@ -215,20 +253,13 @@ export const studentIntegrationService = {
 
     try {
       const studentResponse = await studentIntegrationService.getStudentById(studentId);
+      // Solo validar que el estudiante exista en la base de datos
       if (!studentResponse.success || !studentResponse.data) {
         return false;
       }
 
-      // Validar que el estudiante esté activo
-      if (studentResponse.data.status !== 'A') {
-        return false;
-      }
-
-      // Validar que el estudiante pertenezca a la institución (si ya está matriculado)
-      if (studentResponse.data.institutionId && studentResponse.data.institutionId !== institutionId) {
-        return false;
-      }
-
+      // Permitir matricular cualquier estudiante que exista en la base de datos
+      // sin importar su estado o institución previa
       return true;
     } catch (error) {
       return false;
@@ -490,6 +521,7 @@ export const enrollmentValidationService = {
   /**
    * Validar datos completos de matrícula
    * Validación local usando los microservicios individuales
+   * NOTA: Solo valida que los datos existan, no valida estados ni matrículas previas
    */
   validateEnrollmentData: async (
     studentId: string,
@@ -501,21 +533,19 @@ export const enrollmentValidationService = {
     }
 
     try {
-      // Validar estudiante
+      // Validar estudiante - solo que exista en la base de datos
       const studentResponse = await studentIntegrationService.getStudentById(studentId);
-      const studentValid = studentResponse.success && 
-                          studentResponse.data && 
-                          integrationUtils.isStudentActive(studentResponse.data.status);
+      const studentValid = !!(studentResponse.success && studentResponse.data);
 
       // Validar institución
       const institution = await institutionIntegrationService.getInstitutionById(institutionId);
-      const institutionValid = institution && integrationUtils.isInstitutionActive(institution.status);
+      const institutionValid = !!(institution && integrationUtils.isInstitutionActive(institution.status));
 
       // Validar aula
       const classroom = await institutionIntegrationService.getClassroomById(classroomId);
-      const classroomValid = classroom && 
+      const classroomValid = !!(classroom && 
                             integrationUtils.isClassroomActive(classroom.status) &&
-                            classroom.institutionId === institutionId;
+                            classroom.institutionId === institutionId);
 
       const result: EnrollmentValidationResponse = {
         studentValid,
@@ -532,7 +562,7 @@ export const enrollmentValidationService = {
       // Generar mensaje de validación
       if (!result.valid) {
         const issues = [];
-        if (!studentValid) issues.push('estudiante no válido o inactivo');
+        if (!studentValid) issues.push('estudiante no encontrado en la base de datos');
         if (!institutionValid) issues.push('institución no válida o inactiva');
         if (!classroomValid) issues.push('aula no válida o no pertenece a la institución');
         result.validationMessage = `Problemas encontrados: ${issues.join(', ')}`;
