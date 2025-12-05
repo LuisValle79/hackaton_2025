@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sigei
+  labels:
+    app: sigei
+    environment: production
+    project: sistema-gestion-educativa-integral
+    version: v1.0.0
+  annotations:
+    description: "Namespace para el Sistema de Gestión Educativa Integral (SIGEI)"
+    contact: "luisvalle1"
+    created-by: "kubernetes-deployment"
